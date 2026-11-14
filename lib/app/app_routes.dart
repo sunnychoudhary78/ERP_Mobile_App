@@ -41,6 +41,7 @@ import 'package:flutter/material.dart';
 import '../core/screens/subscription_expired_screen.dart';
 import '../features/approvals/presentation/screens/approvals_inbox_screen.dart';
 import '../features/attendance/presentation/screens/punch_screen.dart';
+import '../features/auth/presentation/screens/forgot_password_screen.dart';
 import '../features/auth/presentation/screens/login_screen.dart';
 import '../features/crm/activities/presentation/screens/activities_screen.dart';
 import '../features/crm/approvals/presentation/screens/crm_approvals_screen.dart';
@@ -90,6 +91,7 @@ class AppRoutes {
 
   static final Map<String, WidgetBuilder> _rawRoutes = {
     '/login': (_) => const LoginScreen(),
+    '/forgot_password_screen': (_) => const ForgotPasswordScreen(),
     '/home': (_) => const HomeScreen(),
     '/subscription-expired': (_) => const SubscriptionExpiredScreen(),
 
@@ -101,29 +103,35 @@ class AppRoutes {
         _gate(AppPermissions.leaveSelf, const LeaveApplyScreen()),
     '/leave-status': (_) =>
         _gate(AppPermissions.leaveSelf, const LeaveStatusScreen()),
-    '/approvals': (_) => const ApprovalsInboxScreen(),
+    '/approvals': (_) =>
+        _gate(AppPermissions.leaveApprovals, const ApprovalsInboxScreen()),
     '/notifications': (_) => const NotificationsScreen(),
 
     // CRM
-    '/crm/leads': (_) => const LeadsListScreen(),
+    '/crm/leads': (_) =>
+        _gate(AppPermissions.crmLeads, const LeadsListScreen()),
     '/crm/leads/detail': (_) =>
         _gate(AppPermissions.crmLeads, const LeadDetailScreen()),
     '/crm/leads/form': (_) =>
         _gate(AppPermissions.crmLeadsManage, const LeadFormScreen()),
-    '/crm/contacts': (_) => const ContactsListScreen(),
+    '/crm/contacts': (_) =>
+        _gate(AppPermissions.crmCustomers, const ContactsListScreen()),
     '/crm/contacts/detail': (_) =>
         _gate(AppPermissions.crmCustomers, const ContactDetailScreen()),
     '/crm/contacts/form': (_) =>
         _gate(AppPermissions.crmLeadsManage, const ContactFormScreen()),
-    '/crm/customers': (_) => const CustomersListScreen(),
+    '/crm/customers': (_) =>
+        _gate(AppPermissions.crmCustomers, const CustomersListScreen()),
     '/crm/customers/detail': (_) =>
         _gate(AppPermissions.crmCustomers, const CustomerDetailScreen()),
     '/crm/customers/form': (_) =>
         _gate(AppPermissions.crmCustomersManage, const CustomerFormScreen()),
     '/crm/pipeline': (_) =>
         _gate(AppPermissions.crmLeads, const PipelineScreen()),
-    '/crm/activities': (_) => const ActivitiesScreen(),
-    '/crm/approvals': (_) => const CrmApprovalsScreen(),
+    '/crm/activities': (_) =>
+        _gate(AppPermissions.crmActivities, const ActivitiesScreen()),
+    '/crm/approvals': (_) =>
+        _gate(AppPermissions.crmApprovals, const CrmApprovalsScreen()),
     '/crm/quotes': (_) =>
         _gate(AppPermissions.crmQuotes, const QuotesListScreen()),
     '/crm/quotes/detail': (_) =>

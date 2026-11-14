@@ -22,6 +22,7 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
   DateTime? _startDate;
   DateTime? _endDate;
   bool _isHalfDay = false;
+  String _halfDayPart = 'FIRST_HALF';
   File? _selectedDocument;
 
   final TextEditingController _reasonController = TextEditingController();
@@ -114,15 +115,17 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
       return;
     }
 
-    final data = {
+    final data = <String, dynamic>{
       'leaveTypeId': _selectedLeaveType.leaveTypeId,
       'startDate': DateFormat('yyyy-MM-dd').format(_startDate!),
       'endDate': DateFormat('yyyy-MM-dd').format(_endDate!),
       'isHalfDay': _isHalfDay,
       'reason': _reasonController.text.trim(),
     };
+    if (_isHalfDay) {
+      data['halfDayPart'] = _halfDayPart;
+    }
 
-    // Correctly matching submitLeave signature
     ref
         .read(leaveApplyProvider.notifier)
         .submitLeave(data: data, document: _selectedDocument);
@@ -143,6 +146,10 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
           ),
         );
         ref.read(leaveApplyProvider.notifier).reset();
+        ref.read(leaveBalanceProvider.notifier).refresh();
+        if (Navigator.canPop(context)) {
+          Navigator.pop(context);
+        }
       } else if (next.status == LeaveApplyStatus.error) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -335,12 +342,37 @@ class _LeaveApplyScreenState extends ConsumerState<LeaveApplyScreen> {
                     onChanged: (val) {
                       setState(() {
                         _isHalfDay = val;
+                        if (val && _startDate != null) {
+                          _endDate = _startDate;
+                        }
                       });
                     },
                   ),
                 ],
               ),
             ),
+            if (_isHalfDay) ...[
+              const SizedBox(height: 12),
+              _buildSectionLabel('HALF DAY PART'),
+              DropdownButtonFormField<String>(
+                value: _halfDayPart,
+                decoration: _inputDecoration(),
+                dropdownColor: AppColors.card,
+                items: const [
+                  DropdownMenuItem(
+                    value: 'FIRST_HALF',
+                    child: Text('First half'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'SECOND_HALF',
+                    child: Text('Second half'),
+                  ),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _halfDayPart = val);
+                },
+              ),
+            ],
             const SizedBox(height: 20),
 
             // REASON FOR LEAVE

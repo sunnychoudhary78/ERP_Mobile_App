@@ -49,8 +49,6 @@ class AuthNotifier extends Notifier<AuthState> {
 
       final profile = UserDetails.fromJson(profileJson);
       final permissions = await _authApi.fetchPermissions();
-      
-       print('PERMISSIONS FOR THIS USER: $permissions');
 
       state = state.copyWith(
         isLoading: false,
@@ -126,7 +124,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
       Future.microtask(() {
         navigatorKey.currentState?.pushNamedAndRemoveUntil(
-          '/',
+          '/home',
           (route) => false,
         );
       });

@@ -22,15 +22,21 @@ class DioClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          debugPrint('REQUEST ${options.method} ${options.uri}');
+          if (kDebugMode) {
+            debugPrint('REQUEST ${options.method} ${options.uri}');
+          }
           handler.next(options);
         },
         onResponse: (response, handler) {
-          debugPrint('RESPONSE ${response.statusCode}');
+          if (kDebugMode) {
+            debugPrint('RESPONSE ${response.statusCode}');
+          }
           handler.next(response);
         },
         onError: (e, handler) {
-          debugPrint('DIO ERROR ${e.requestOptions.uri} ${e.message}');
+          if (kDebugMode) {
+            debugPrint('DIO ERROR ${e.requestOptions.uri} ${e.message}');
+          }
           handler.next(e);
         },
       ),

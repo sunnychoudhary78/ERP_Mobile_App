@@ -35,7 +35,6 @@ class InventorySalesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statsAsync = ref.watch(dashboardStatsProvider);
-    final auth = ref.watch(authProvider);
 
     return PermissionGate(
       anyOf: AppPermissions.inventoryModule,
@@ -67,14 +66,14 @@ class InventorySalesScreen extends ConsumerWidget {
               ),
             ),
           ),
-          // actions: [
-          //   _AppBarBell(onTap: () {
-          //     // TODO: open notifications screen when available
-          //   }),
-          //   const SizedBox(width: 10),
-          //   _AppBarAvatar(initials: _initialsFrom(auth)),
-          //   const SizedBox(width: 16),
-          // ],
+          actions: [
+            IconButton(
+              tooltip: 'Notifications',
+              onPressed: () => Navigator.pushNamed(context, '/notifications'),
+              icon: Icon(Icons.notifications_none_rounded, color: _kNavy),
+            ),
+            const SizedBox(width: 8),
+          ],
         ),
         body: SafeArea(
           bottom: true,

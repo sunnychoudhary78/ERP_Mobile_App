@@ -1,5 +1,3 @@
-import 'package:flutter/material.dart';
-
 import '../../data/models/entitlements_model.dart';
 import '../../data/models/user_details_model.dart';
 import '../../data/models/user_model.dart';
@@ -42,9 +40,6 @@ class AuthState {
     String? errorMessage,
     bool clearError = false,
   }) {
-    debugPrint('Current Permissions: $this.permissions');
-    debugPrint('New Permissions: $permissions');
-
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
       isInitializing: isInitializing ?? this.isInitializing,

@@ -12,10 +12,17 @@ class QuotePdfService {
   static Future<Uint8List> generate(dynamic quote) async {
     final doc = pw.Document();
 
-    final quoteNumber = (quote.number ?? quote.id ?? 'QT-2026-0081').toString();
-    final account = (quote.account ?? 'Abhinav Company').toString();
-    // TODO: wire this to the real client email once the quote model exposes one
-    const email = 'deepanshu@gmail.com';
+    final quoteNumber = (quote.number ?? quote.id ?? '—').toString();
+    final account = (quote.account ?? '—').toString();
+    final email = () {
+      try {
+        final value = quote.email ?? quote.clientEmail ?? quote.contactEmail;
+        final text = value?.toString().trim() ?? '';
+        return text.isEmpty ? '—' : text;
+      } catch (_) {
+        return '—';
+      }
+    }();
 
     String status = 'APPROVED';
     if (quote.approval != null && quote.approval is Map && quote.approval['status'] != null) {

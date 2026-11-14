@@ -41,15 +41,6 @@ class SalesCrmApiService {
 
   Future<SalesWorkspace> getWorkspace() async {
     final response = await api.get(ApiEndpoints.salesWorkspace);
-
-    debugPrint("=== API Response get space ===");
-    // debugPrint('LEADS RAW: ${jsonEncode(response['data']['leads'])}');
-    // debugPrint('DATA KEYS: ${response['data'].keys.toList()}');
-    debugPrint('DATA KEYS: ${response['data'].keys.toList()}');
-    //debugPrint('compantBilling: ${jsonEncode(response['data']['companyBilling'])}');
-    debugPrint('WORKSPACE: ${jsonEncode(response['data']['workspace'])}');
-    //debugPrint('compaingBilling: ${jsonEncode(response['data']['companyBilling'])}');
-    // debugPrint(response.toString());
     return SalesWorkspace.fromApiResponse(response['data']['workspace']);
   }
 
@@ -187,40 +178,15 @@ class SalesCrmApiService {
     String quoteId, [
     Map<String, dynamic>? payload,
   ]) async {
-    try {
-      print('========== APPROVE QUOTE ==========');
-      print('Quote ID: $quoteId');
-      print('Payload: $payload');
+    final response = await api.post(
+      ApiEndpoints.salesQuoteApprove(quoteId),
+      payload ?? {},
+    );
 
-      final response = await api.post(
-        ApiEndpoints.salesQuoteApprove(quoteId),
-        payload ?? {},
-      );
+    final map = _asMap(response);
+    final quote = map['quote'] is Map ? map['quote'] : map;
 
-      print('========== APPROVE RESPONSE ==========');
-      print(response);
-      print('======================================');
-
-      final map = _asMap(response);
-      final quote = map['quote'] is Map ? map['quote'] : map;
-
-      return SalesQuote.fromJson(Map<String, dynamic>.from(quote as Map));
-    } catch (e) {
-      print('========== APPROVE ERROR ==========');
-      print(e);
-
-      if (e is DioException) {
-        print('Status Code: ${e.response?.statusCode}');
-        print('Response Data: ${e.response?.data}');
-        print('Response Headers: ${e.response?.headers}');
-        print('Request Data: ${e.requestOptions.data}');
-        print('Request URL: ${e.requestOptions.uri}');
-      }
-
-      print('===================================');
-
-      rethrow;
-    }
+    return SalesQuote.fromJson(Map<String, dynamic>.from(quote as Map));
   }
 
   Future<SalesQuote> rejectQuote(String quoteId, String reason) async {

@@ -569,10 +569,6 @@ class _LeadFormScreenState extends ConsumerState<LeadFormScreen> {
       _error = null;
     });
 
-    // TEMP DEBUG — payload check karne ke liye (stage issue debug).
-    // Isse hata dena jab issue mil jaaye.
-    debugPrint('LEAD_SUBMIT_PAYLOAD => ${_payload()}');
-
     try {
       final notifier = ref.read(salesWorkspaceProvider.notifier);
       final SalesLead lead;

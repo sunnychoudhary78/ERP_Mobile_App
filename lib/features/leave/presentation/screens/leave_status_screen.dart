@@ -1,8 +1,10 @@
 import 'package:erp_app/core/theme/app_theme.dart';
+import 'package:erp_app/features/leave/data/models/leave_details_model.dart';
 import 'package:erp_app/features/leave/data/models/leave_status_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../providers/leave_details_provider.dart';
 import '../providers/leave_status_provider.dart';
 
 class LeaveStatusScreen extends ConsumerStatefulWidget {
@@ -149,7 +151,14 @@ class _LeaveStatusScreenState extends ConsumerState<LeaveStatusScreen>
               default:
                 return true;
             }
-          }).toList();
+          }).toList()
+            ..sort((a, b) {
+              final aDate = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              final bDate = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+              return _selectedSort == 'Newest First'
+                  ? bDate.compareTo(aDate)
+                  : aDate.compareTo(bDate);
+            });
 
           return RefreshIndicator(
             onRefresh: () => ref.read(leaveStatusProvider.notifier).refresh(),
@@ -215,9 +224,7 @@ class _LeaveStatusScreenState extends ConsumerState<LeaveStatusScreen>
                   ...filteredRequests.map(
                     (r) => _LeaveRequestCard(
                       request: r,
-                      onTap: () {
-                        // TODO: Navigate using leaveDetailsProvider(r.id)
-                      },
+                      onTap: () => _openLeaveDetails(r),
                     ),
                   ),
               ],
@@ -229,8 +236,271 @@ class _LeaveStatusScreenState extends ConsumerState<LeaveStatusScreen>
   }
 
   bool _matchesStatus(LeaveStatus r, String status) {
-  return (r.status ?? '').toString().toLowerCase() == status;
+    return r.status.toLowerCase() == status;
+  }
+
+  Future<void> _openLeaveDetails(LeaveStatus request) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.72,
+          minChildSize: 0.45,
+          maxChildSize: 0.92,
+          builder: (context, scrollController) {
+            return _LeaveDetailsSheet(
+              leaveId: request.id,
+              fallback: request,
+              scrollController: scrollController,
+              onRevoke: () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: const Text('Cancel leave?'),
+                    content: const Text(
+                      'This will revoke the pending leave request.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx, false),
+                        child: const Text('Keep'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialogCtx, true),
+                        child: Text(
+                          'Cancel leave',
+                          style: TextStyle(color: AppColors.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !mounted) return;
+                try {
+                  await ref
+                      .read(leaveStatusProvider.notifier)
+                      .revokeLeave(request.id);
+                  if (!mounted) return;
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: const Text('Leave request cancelled'),
+                      backgroundColor: AppColors.success,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                } catch (e) {
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        e.toString().replaceFirst('Exception: ', ''),
+                      ),
+                      backgroundColor: AppColors.danger,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              },
+            );
+          },
+        );
+      },
+    );
+  }
 }
+
+class _LeaveDetailsSheet extends ConsumerWidget {
+  const _LeaveDetailsSheet({
+    required this.leaveId,
+    required this.fallback,
+    required this.scrollController,
+    required this.onRevoke,
+  });
+
+  final String leaveId;
+  final LeaveStatus fallback;
+  final ScrollController scrollController;
+  final Future<void> Function() onRevoke;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(leaveDetailsProvider(leaveId));
+
+    return async.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(40),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => ListView(
+        controller: scrollController,
+        padding: const EdgeInsets.all(24),
+        children: [
+          Text(
+            e.toString().replaceFirst('Exception: ', ''),
+            style: TextStyle(color: AppColors.danger),
+          ),
+          const SizedBox(height: 12),
+          ElevatedButton(
+            onPressed: () => ref.invalidate(leaveDetailsProvider(leaveId)),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+      data: (details) => _buildBody(context, details),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, LeaveDetails details) {
+    final canRevoke = details.status.toLowerCase() == 'pending';
+
+    return ListView(
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      children: [
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.border,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          details.leaveType ?? fallback.leaveType ?? 'Leave details',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.text,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          details.reference,
+          style: TextStyle(fontSize: 12, color: AppColors.muted),
+        ),
+        const SizedBox(height: 16),
+        _detailRow('Status', details.status),
+        _detailRow(
+          'Dates',
+          details.startDate == details.endDate
+              ? details.startDate
+              : '${details.startDate} – ${details.endDate}',
+        ),
+        _detailRow(
+          'Days',
+          details.days.toStringAsFixed(details.days % 1 == 0 ? 0 : 1),
+        ),
+        if (details.reason != null && details.reason!.isNotEmpty)
+          _detailRow('Reason', details.reason!),
+        if (details.managerName != null && details.managerName!.isNotEmpty)
+          _detailRow('Manager', details.managerName!),
+        if (details.histories.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            'History',
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...details.histories.map(
+            (h) => Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    h.action,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.text,
+                    ),
+                  ),
+                  if (h.comment != null && h.comment!.isNotEmpty)
+                    Text(
+                      h.comment!,
+                      style: TextStyle(fontSize: 12, color: AppColors.muted),
+                    ),
+                  if (h.actorName != null)
+                    Text(
+                      h.actorName!,
+                      style: TextStyle(fontSize: 11, color: AppColors.muted),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (canRevoke) ...[
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 48,
+            child: OutlinedButton(
+              onPressed: onRevoke,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: BorderSide(color: AppColors.danger),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Cancel leave request'),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 88,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.muted,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 // -----------------------------------------------------------------------------

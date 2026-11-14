@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
 
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/api_service.dart';
@@ -20,16 +19,11 @@ class AuthApiService {
       'password': password,
     });
 
-    debugPrint('LOGIN EMAIL: $email');
-    debugPrint('LOGIN RESPONSE: $response');
-
     return UserModel.fromJson(Map<String, dynamic>.from(response as Map));
   }
 
   Future<Map<String, dynamic>> fetchProfile() async {
     final response = await api.get(ApiEndpoints.userDetails);
-
-    debugPrint("Profile:->>>>>>>>>>>>>>>>>>>>>>>>${response}");
 
     final map = Map<String, dynamic>.from(response as Map);
     // Real /auth/me response nests everything under "user":
