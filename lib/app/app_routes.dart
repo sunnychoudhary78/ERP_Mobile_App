@@ -142,13 +142,13 @@ class AppRoutes {
     '/crm/quotes/form': (_) =>
         _gate(AppPermissions.crmLeadsManage, const QuoteFormScreen()),
     '/crm/visits': (_) =>
-        _salesGate(salesCanVisit, const VisitsListScreen()),
+        _salesGate(salesCanViewVisits, const VisitsListScreen()),
     '/crm/visits/add': (_) =>
         _salesGate(salesCanVisit, const VisitCheckInScreen()),
     '/crm/visits/detail': (_) =>
-        _salesGate(salesCanVisit, const VisitDetailScreen()),
+        _salesGate(salesCanViewVisits, const VisitDetailScreen()),
     '/crm/tracking': (_) =>
-        _salesGate(salesCanVisit, const VisitTrackingScreen()),
+        _salesGate(salesCanViewVisits, const VisitTrackingScreen()),
     '/crm/crm_sales_screen': (_) =>
         _gate(AppPermissions.crmModule, const CrmSalesScreen()),
     '/crm/hrms_sales_screen': (_) =>

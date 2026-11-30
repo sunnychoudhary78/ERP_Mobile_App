@@ -112,6 +112,13 @@ class HomeScreen extends ConsumerWidget {
         '/crm/visits',
         Icons.location_on_outlined,
         anyOf: AppPermissions.crmVisits,
+        entitlement: salesCanViewVisits,
+      ),
+      QuickLink(
+        'Log visit',
+        '/crm/visits/add',
+        Icons.add_location_alt_outlined,
+        anyOf: AppPermissions.crmVisitsManage,
         entitlement: salesCanVisit,
       ),
       QuickLink(
@@ -119,7 +126,7 @@ class HomeScreen extends ConsumerWidget {
         '/crm/tracking',
         Icons.map_outlined,
         anyOf: AppPermissions.crmVisits,
-        entitlement: salesCanVisit,
+        entitlement: salesCanViewVisits,
       ),
     ], anyOf: AppPermissions.crmModule),
     LinkSection(

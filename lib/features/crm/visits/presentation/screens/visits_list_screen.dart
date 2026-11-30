@@ -1,5 +1,7 @@
 import 'package:erp_app/core/network/api_constants.dart';
+import 'package:erp_app/core/permissions/sales_entitlement.dart';
 import 'package:erp_app/core/theme/app_theme.dart';
+import 'package:erp_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -62,6 +64,7 @@ class _VisitsListScreenState extends ConsumerState<VisitsListScreen> {
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(myVisitsProvider);
+    final canAdd = ref.watch(authProvider).canVisit;
 
     return Scaffold(
       backgroundColor: AppColors.surface,
@@ -75,17 +78,23 @@ class _VisitsListScreenState extends ConsumerState<VisitsListScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppColors.primary,
-        onPressed: () async {
-          final created = await Navigator.pushNamed(context, '/crm/visits/add');
-          if (created == true) {
-            ref.read(myVisitsProvider.notifier).refresh();
-          }
-        },
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text('Log visit', style: TextStyle(color: Colors.white)),
-      ),
+      floatingActionButton: canAdd
+          ? FloatingActionButton.extended(
+              backgroundColor: AppColors.primary,
+              onPressed: () async {
+                final created =
+                    await Navigator.pushNamed(context, '/crm/visits/add');
+                if (created == true) {
+                  ref.read(myVisitsProvider.notifier).refresh();
+                }
+              },
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text(
+                'Log visit',
+                style: TextStyle(color: Colors.white),
+              ),
+            )
+          : null,
       body: Column(
         children: [
           Padding(

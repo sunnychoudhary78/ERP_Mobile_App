@@ -26,6 +26,7 @@ abstract final class AppPermissions {
   static const salesApprovalsManage = 'sales_approvals.manage';
   static const salesVisitsView = 'sales_visits.view';
   static const salesVisitsManage = 'sales_visits.manage';
+  static const salesVisitsRemark = 'sales_visits.remark';
   static const salesTrackingSync = 'sales_tracking.sync';
   static const salesTrackingView = 'sales_tracking.view';
   static const salesTrackingLiveView = 'sales_tracking_live.view';
@@ -147,7 +148,11 @@ abstract final class AppPermissions {
 
   static const List<String> crmApprovals = [salesApprovalsManage];
 
-  static const List<String> crmVisits = [salesVisitsManage];
+  /// List / detail visits (doc 02) — view or manage.
+  static const List<String> crmVisits = [salesVisitsView, salesVisitsManage];
+
+  /// Create visit — manage only.
+  static const List<String> crmVisitsManage = [salesVisitsManage];
 
   static const List<String> crmCustomers = [customerView, salesCustomersView];
 

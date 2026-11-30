@@ -157,6 +157,33 @@ class _TrackingHomeScreenState extends ConsumerState<TrackingHomeScreen> {
             ],
             const SizedBox(height: 18),
             _ActionTile(
+              icon: Icons.add_location_alt_outlined,
+              title: 'Log visit',
+              subtitle: state.isTracking
+                  ? 'Client + GPS + photo on this open session'
+                  : 'Start tracking first, then log a visit',
+              onTap: () async {
+                if (!state.isTracking || state.openSession == null) {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('Start tracking first, then log a visit.'),
+                      ),
+                    );
+                  return;
+                }
+                final created = await Navigator.pushNamed(
+                  context,
+                  '/crm/visits/add',
+                );
+                if (created == true && context.mounted) {
+                  ref.read(trackingControllerProvider.notifier).refreshToday();
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            _ActionTile(
               icon: Icons.history_rounded,
               title: 'My sessions',
               subtitle: 'Day-wise history and route replay',

@@ -12,7 +12,23 @@ extension SalesEntitlement on AuthState {
       entitlements.featureTracking &&
       can(AppPermissions.salesTrackingSync);
 
-  bool get canVisit => canTrack && can(AppPermissions.salesVisitsManage);
+  /// My visits list / detail — feature `tracking` + `sales_visits.view` (or manage).
+  bool get canViewVisits =>
+      entitlements.moduleSales &&
+      entitlements.featureTracking &&
+      (can(AppPermissions.salesVisitsView) ||
+          can(AppPermissions.salesVisitsManage));
+
+  /// Add visit — feature `tracking` + `sales_visits.manage` (doc 02).
+  bool get canVisit =>
+      entitlements.moduleSales &&
+      entitlements.featureTracking &&
+      can(AppPermissions.salesVisitsManage);
+
+  /// Add remark on a visit — `.remark` or `.manage`.
+  bool get canRemarkVisit =>
+      can(AppPermissions.salesVisitsRemark) ||
+      can(AppPermissions.salesVisitsManage);
 
   bool get canClaim =>
       entitlements.featureTracking &&
@@ -52,7 +68,9 @@ extension SalesEntitlement on AuthState {
 /// Const-friendly predicates so the tracking surfaces can be gated from
 /// `const` link lists (home sections, CRM quick actions) and route maps.
 bool salesCanTrack(AuthState auth) => auth.canTrack;
+bool salesCanViewVisits(AuthState auth) => auth.canViewVisits;
 bool salesCanVisit(AuthState auth) => auth.canVisit;
+bool salesCanRemarkVisit(AuthState auth) => auth.canRemarkVisit;
 bool salesCanClaim(AuthState auth) => auth.canClaim;
 bool salesCanReviewClaims(AuthState auth) => auth.canReviewClaims;
 bool salesCanTrackingDashboard(AuthState auth) => auth.canViewTrackingDashboard;

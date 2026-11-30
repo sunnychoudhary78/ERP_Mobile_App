@@ -110,7 +110,7 @@ final quickActionsProvider = Provider<List<QuickActionItem>>((ref) {
       backgroundColor: Color(0xFFFEE2E2),
       route: '/crm/visits',
       anyOf: AppPermissions.crmVisits,
-      entitlement: salesCanVisit,
+      entitlement: salesCanViewVisits,
     ),
     QuickActionItem(
       title: 'Tracking Overview',
@@ -120,7 +120,7 @@ final quickActionsProvider = Provider<List<QuickActionItem>>((ref) {
       backgroundColor: Color(0xFFFEF3C7),
       route: '/crm/tracking',
       anyOf: AppPermissions.crmVisits,
-      entitlement: salesCanVisit,
+      entitlement: salesCanViewVisits,
     ),
   ];
   return all

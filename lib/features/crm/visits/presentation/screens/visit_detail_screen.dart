@@ -1,5 +1,7 @@
 import 'package:erp_app/core/network/api_constants.dart';
+import 'package:erp_app/core/permissions/sales_entitlement.dart';
 import 'package:erp_app/core/theme/app_theme.dart';
+import 'package:erp_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -104,6 +106,7 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
 
   Widget _buildBody(SalesVisitDetail detail) {
     final visit = detail.visit;
+    final canRemark = ref.watch(authProvider).canRemarkVisit;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -182,6 +185,10 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
                 Icons.route_outlined,
                 '${visit.visitDistanceKm} km',
               ),
+            if (visit.sessionId != null && visit.sessionId!.isNotEmpty)
+              _row(Icons.wifi_tethering_rounded, 'Linked GPS session'),
+            if (visit.leadId != null && visit.leadId!.isNotEmpty)
+              _row(Icons.handshake_outlined, 'CRM lead linked'),
             if (visit.notes.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -293,38 +300,40 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
               )
             else
               ...detail.remarks.map(_remarkTile),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _remarkController,
-                    minLines: 1,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      hintText: 'Add a remark...',
+            if (canRemark) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _remarkController,
+                      minLines: 1,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'Add a remark...',
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  style: IconButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                    ),
+                    onPressed: _sendingRemark ? null : _addRemark,
+                    icon: _sendingRemark
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Icon(Icons.send, color: Colors.white),
                   ),
-                  onPressed: _sendingRemark ? null : _addRemark,
-                  icon: _sendingRemark
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Icon(Icons.send, color: Colors.white),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
           ],
         ),
       ],

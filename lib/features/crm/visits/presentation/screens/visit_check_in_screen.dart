@@ -8,13 +8,15 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../tracking/presentation/providers/tracking_providers.dart';
 import '../../../shared/data/models/sales_lead_model.dart';
 import '../../../shared/presentation/providers/sales_workspace_provider.dart';
 
 /// Add visit — `POST /api/sales/visits` (JSON, with `photoUrl`).
 ///
-/// Doc 02 flow: capture client + GPS + photo + purpose, upload the photo via
-/// `POST /api/upload`, then send the returned `filePath` as `photoUrl`.
+/// Doc 02 flow: require an open GPS tracking session, capture client + GPS +
+/// photo + purpose, upload via `POST /api/upload`, then send `photoUrl` plus
+/// `sessionId` / `visitDistanceKm` from TrackingController.
 class VisitCheckInScreen extends ConsumerStatefulWidget {
   const VisitCheckInScreen({super.key});
 
@@ -82,8 +84,11 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
       _clientController.text = clientName;
       _leadName = clientName;
     }
-    // Best-effort GPS prefill on open.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _getCurrentLocation());
+    // Restore open GPS session + best-effort GPS prefill on open.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(trackingControllerProvider.notifier).syncWithServer();
+      _getCurrentLocation();
+    });
   }
 
   @override
@@ -285,6 +290,14 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
       }
     }
 
+    // Product rule (doc 02): tracking session must be open before logging a visit.
+    final tracking = ref.read(trackingControllerProvider);
+    final openSession = tracking.openSession;
+    if (!tracking.isTracking || openSession == null || openSession.id.isEmpty) {
+      _snack('Start tracking first, then log this visit.', error: true);
+      return;
+    }
+
     setState(() {
       _submitting = true;
       _message = null;
@@ -315,6 +328,9 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
           'followUpAt': DateFormat('yyyy-MM-dd').format(_followUpAt!),
         'isNewVisit': _isNewVisit,
         if (_leadId != null && _leadId!.isNotEmpty) 'leadId': _leadId,
+        // Link to the open GPS day (doc 02 + web/backend contract).
+        'sessionId': openSession.id,
+        'visitDistanceKm': tracking.todayKm,
       };
 
       // 2. Create the visit.
@@ -336,6 +352,10 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tracking = ref.watch(trackingControllerProvider);
+    final trackingLive =
+        tracking.isTracking && tracking.openSession != null;
+
     return Scaffold(
       backgroundColor: AppColors.surface,
       appBar: AppBar(
@@ -359,6 +379,70 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (!trackingLive) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.danger.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.danger.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Start tracking first',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Open your GPS day before logging a visit so it links to the session.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextButton.icon(
+                          onPressed: () => Navigator.pushNamed(
+                            context,
+                            '/sales/tracking',
+                          ),
+                          icon: const Icon(Icons.my_location_rounded, size: 18),
+                          label: const Text('Go to Field Tracking'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ] else ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.success.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'Linked to open session · ${tracking.todayKm.toStringAsFixed(1)} km today',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.success,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
                 Row(
                   children: [
                     Icon(Icons.location_on, size: 18, color: AppColors.primary),
@@ -636,7 +720,7 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: _submitting ? null : _submit,
+                    onPressed: (_submitting || !trackingLive) ? null : _submit,
                     child: _submitting
                         ? const SizedBox(
                             height: 22,
@@ -646,9 +730,9 @@ class _VisitCheckInScreenState extends ConsumerState<VisitCheckInScreen> {
                               strokeWidth: 2,
                             ),
                           )
-                        : const Text(
-                            'Log visit',
-                            style: TextStyle(
+                        : Text(
+                            trackingLive ? 'Log visit' : 'Start tracking first',
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
