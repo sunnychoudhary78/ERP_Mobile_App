@@ -144,6 +144,13 @@ class _TrackingHomeScreenState extends ConsumerState<TrackingHomeScreen> {
                 ),
               ],
             ),
+            if (!state.isOnline && state.isTracking) ...[
+              const SizedBox(height: 14),
+              const _QueueInfo(
+                count: 0,
+                offlineOnly: true,
+              ),
+            ],
             if (state.queuedPoints > 0) ...[
               const SizedBox(height: 14),
               _QueueInfo(count: state.queuedPoints),
@@ -497,12 +504,18 @@ class _Banner extends StatelessWidget {
 }
 
 class _QueueInfo extends StatelessWidget {
-  const _QueueInfo({required this.count});
+  const _QueueInfo({required this.count, this.offlineOnly = false});
 
   final int count;
+  final bool offlineOnly;
 
   @override
   Widget build(BuildContext context) {
+    final message = offlineOnly
+        ? 'You are offline. New points are queued and will upload on reconnect.'
+        : '$count point${count == 1 ? '' : 's'} queued — will upload '
+            'when the network is back.';
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
@@ -512,12 +525,15 @@ class _QueueInfo extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_upload_outlined, color: AppColors.primary, size: 20),
+          Icon(
+            offlineOnly ? Icons.cloud_off_outlined : Icons.cloud_upload_outlined,
+            color: AppColors.primary,
+            size: 20,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              '$count point${count == 1 ? '' : 's'} queued — will upload '
-              'when the network is back.',
+              message,
               style: TextStyle(fontSize: 13, color: AppColors.text),
             ),
           ),

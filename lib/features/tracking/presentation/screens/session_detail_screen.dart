@@ -58,7 +58,8 @@ class SessionDetailScreen extends ConsumerWidget {
                 ),
               ),
               data: (result) => _RouteMap(
-                points: result.points,
+                // Same as web admin: prefer Valhalla road snap, else raw GPS.
+                points: result.mapPoints,
                 visits: visitsAsync.asData?.value ?? const [],
               ),
             ),

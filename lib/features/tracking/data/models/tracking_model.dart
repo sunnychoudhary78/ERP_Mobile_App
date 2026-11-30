@@ -177,6 +177,30 @@ class TrackingPoint {
     );
   }
 
+  TrackingPoint copyWith({
+    String? id,
+    double? latitude,
+    double? longitude,
+    double? accuracy,
+    double? speed,
+    double? heading,
+    String? recordedAt,
+    bool? isOffline,
+    int? batteryPercent,
+  }) {
+    return TrackingPoint(
+      id: id ?? this.id,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      accuracy: accuracy ?? this.accuracy,
+      speed: speed ?? this.speed,
+      heading: heading ?? this.heading,
+      recordedAt: recordedAt ?? this.recordedAt,
+      isOffline: isOffline ?? this.isOffline,
+      batteryPercent: batteryPercent ?? this.batteryPercent,
+    );
+  }
+
   /// Body shape for `POST /points/batch` (snake_case per the API contract).
   Map<String, dynamic> toUploadJson() => <String, dynamic>{
     'latitude': latitude,
@@ -199,7 +223,51 @@ class TrackingPointsResult {
   final List<TrackingPoint> points;
   final dynamic route;
 
-  const TrackingPointsResult({this.points = const [], this.route});
+  /// Road-snapped path from Valhalla (`route.pathPoints`), when present.
+  final List<TrackingPoint> routePoints;
+
+  const TrackingPointsResult({
+    this.points = const [],
+    this.route,
+    this.routePoints = const [],
+  });
+
+  /// Prefer road snap (same as web admin session detail); fall back to raw GPS.
+  List<TrackingPoint> get mapPoints =>
+      routePoints.length >= 2 ? routePoints : points;
+
+  factory TrackingPointsResult.fromApi({
+    required List<TrackingPoint> points,
+    dynamic route,
+  }) {
+    final routePoints = <TrackingPoint>[];
+    if (route is Map) {
+      final rawPath = route['pathPoints'] ?? route['path_points'];
+      if (rawPath is List) {
+        for (final item in rawPath) {
+          if (item is! Map) continue;
+          final m = Map<String, dynamic>.from(item);
+          final lat = _toDoubleOrNull(m['lat'] ?? m['latitude']);
+          final lon = _toDoubleOrNull(
+            m['lon'] ?? m['lng'] ?? m['longitude'],
+          );
+          if (lat == null || lon == null) continue;
+          routePoints.add(
+            TrackingPoint(
+              latitude: lat,
+              longitude: lon,
+              recordedAt: '',
+            ),
+          );
+        }
+      }
+    }
+    return TrackingPointsResult(
+      points: points,
+      route: route,
+      routePoints: routePoints,
+    );
+  }
 }
 
 /// `GET /api/sales/tracking/dashboard` — optional shortcut for today's numbers.

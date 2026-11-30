@@ -37,8 +37,8 @@ class ExtraExpense {
   Map<String, dynamic> toJson() => {'label': label, 'amount': amount};
 }
 
-/// Company-wide claim settings returned inside the preview.
-/// The app shows the values read-only — rates/dates are never edited here.
+/// Company-wide claim settings (`GET/PUT /api/sales/claims/settings`).
+/// Also embedded read-only inside claim preview.
 class ClaimSettings {
   final double twoWheelerRate;
   final double fourWheelerRate;
@@ -59,19 +59,56 @@ class ClaimSettings {
   });
 
   factory ClaimSettings.fromJson(Map<String, dynamic> json) {
-    final rawDays = json['allowedDaysOfMonth'];
+    final rawDays = json['allowedDaysOfMonth'] ?? json['allowed_days_of_month'];
     return ClaimSettings(
-      twoWheelerRate: _toDouble(json['twoWheelerRate']),
-      fourWheelerRate: _toDouble(json['fourWheelerRate']),
-      fromDay: _toInt(json['fromDay'], fallback: 1),
-      toDay: _toInt(json['toDay']),
-      toMonthOffset: _toInt(json['toMonthOffset']),
+      twoWheelerRate: _toDouble(
+        json['twoWheelerRate'] ?? json['two_wheeler_rate'],
+      ),
+      fourWheelerRate: _toDouble(
+        json['fourWheelerRate'] ?? json['four_wheeler_rate'],
+      ),
+      fromDay: _toInt(json['fromDay'] ?? json['from_day'], fallback: 1),
+      toDay: _toInt(json['toDay'] ?? json['to_day']),
+      toMonthOffset: _toInt(
+        json['toMonthOffset'] ?? json['to_month_offset'],
+      ),
       allowedDaysOfMonth: rawDays is List
           ? rawDays.map((e) => _toInt(e)).toList()
           : const [],
       status: json['status']?.toString() ?? '',
     );
   }
+
+  ClaimSettings copyWith({
+    double? twoWheelerRate,
+    double? fourWheelerRate,
+    int? fromDay,
+    int? toDay,
+    int? toMonthOffset,
+    List<int>? allowedDaysOfMonth,
+    String? status,
+  }) {
+    return ClaimSettings(
+      twoWheelerRate: twoWheelerRate ?? this.twoWheelerRate,
+      fourWheelerRate: fourWheelerRate ?? this.fourWheelerRate,
+      fromDay: fromDay ?? this.fromDay,
+      toDay: toDay ?? this.toDay,
+      toMonthOffset: toMonthOffset ?? this.toMonthOffset,
+      allowedDaysOfMonth: allowedDaysOfMonth ?? this.allowedDaysOfMonth,
+      status: status ?? this.status,
+    );
+  }
+
+  /// Body for `PUT /api/sales/claims/settings` (camelCase, same as web).
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'twoWheelerRate': twoWheelerRate,
+    'fourWheelerRate': fourWheelerRate,
+    'fromDay': fromDay,
+    'toDay': toDay,
+    'toMonthOffset': toMonthOffset,
+    'allowedDaysOfMonth': allowedDaysOfMonth,
+    if (status.isNotEmpty) 'status': status,
+  };
 
   bool get isActive => status.isEmpty || status.toLowerCase() == 'active';
 

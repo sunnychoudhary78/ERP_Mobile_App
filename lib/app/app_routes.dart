@@ -27,6 +27,8 @@ import 'package:erp_app/features/profile/presentations/screen/my_team_screen.dar
 import 'package:erp_app/features/profile/presentations/screen/profile_screen.dart';
 import 'package:erp_app/features/tracking/data/models/tracking_model.dart';
 import 'package:erp_app/features/tracking/presentation/claim_reward_screen.dart';
+import 'package:erp_app/features/tracking/presentation/screens/admin_tracking_dashboard_screen.dart';
+import 'package:erp_app/features/tracking/presentation/screens/claim_settings_screen.dart';
 import 'package:erp_app/features/tracking/presentation/screens/day_wise_km_screen.dart';
 import 'package:erp_app/features/tracking/presentation/screens/my_claim_history_screen.dart';
 import 'package:erp_app/features/tracking/presentation/screens/my_claim_screen.dart';
@@ -34,6 +36,7 @@ import 'package:erp_app/features/tracking/presentation/screens/my_sessions_scree
 import 'package:erp_app/features/tracking/presentation/screens/session_detail_screen.dart';
 import 'package:erp_app/features/tracking/presentation/screens/team_claim_requests_screen.dart';
 import 'package:erp_app/features/tracking/presentation/screens/tracking_home_screen.dart';
+import 'package:erp_app/features/tracking/presentation/screens/tracking_reports_screen.dart';
 import 'package:erp_app/features/tracking/presentation/tracking_screen.dart';
 import 'package:erp_app/shared/widgets/permission_gate.dart';
 import 'package:flutter/material.dart';
@@ -244,6 +247,16 @@ class AppRoutes {
       }
       return _salesGate(salesCanTrack, const MySessionsScreen());
     },
+
+    // Tracking admin (same as web: dashboard KPIs / reports / claim settings)
+    '/sales/tracking/dashboard': (_) => _salesGate(
+      salesCanTrackingDashboard,
+      const AdminTrackingDashboardScreen(),
+    ),
+    '/sales/tracking/reports': (_) =>
+        _salesGate(salesCanTrackingReports, const TrackingReportsScreen()),
+    '/sales/tracking/settings': (_) =>
+        _salesGate(salesCanClaimSettings, const ClaimSettingsScreen()),
 
     // Claims (doc 04 — Expense & Claim)
     '/claims': (_) => _salesGate(salesCanClaim, const MyClaimScreen()),

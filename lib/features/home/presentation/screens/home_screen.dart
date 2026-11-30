@@ -144,6 +144,34 @@ class HomeScreen extends ConsumerWidget {
       entitlement: salesCanTrack,
     ),
     LinkSection(
+      'Tracking admin',
+      [
+        QuickLink(
+          'Dashboard',
+          '/sales/tracking/dashboard',
+          Icons.dashboard_outlined,
+          anyOf: AppPermissions.trackingAdminDashboard,
+          entitlement: salesCanTrackingDashboard,
+        ),
+        QuickLink(
+          'Reports',
+          '/sales/tracking/reports',
+          Icons.table_chart_outlined,
+          anyOf: AppPermissions.trackingAdminReports,
+          entitlement: salesCanTrackingReports,
+        ),
+        QuickLink(
+          'Claim settings',
+          '/sales/tracking/settings',
+          Icons.tune_rounded,
+          anyOf: AppPermissions.trackingAdminSettings,
+          entitlement: salesCanClaimSettings,
+        ),
+      ],
+      anyOf: AppPermissions.trackingAdminModule,
+      entitlement: salesCanTrackingAdmin,
+    ),
+    LinkSection(
       'Claims',
       [
         QuickLink(

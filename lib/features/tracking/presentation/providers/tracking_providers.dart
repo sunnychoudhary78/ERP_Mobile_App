@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:battery_plus/battery_plus.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -34,6 +37,7 @@ class TrackingState {
   final TrackingPoint? lastPoint;
   final int queuedPoints;
   final bool locationEnabled;
+  final bool isOnline;
   final String? banner;
   final String? error;
   final bool isStarting;
@@ -47,6 +51,7 @@ class TrackingState {
     this.lastPoint,
     this.queuedPoints = 0,
     this.locationEnabled = true,
+    this.isOnline = true,
     this.banner,
     this.error,
     this.isStarting = false,
@@ -62,6 +67,7 @@ class TrackingState {
     TrackingPoint? lastPoint,
     int? queuedPoints,
     bool? locationEnabled,
+    bool? isOnline,
     String? banner,
     String? error,
     bool clearBanner = false,
@@ -77,6 +83,7 @@ class TrackingState {
       lastPoint: lastPoint ?? this.lastPoint,
       queuedPoints: queuedPoints ?? this.queuedPoints,
       locationEnabled: locationEnabled ?? this.locationEnabled,
+      isOnline: isOnline ?? this.isOnline,
       banner: clearBanner ? null : (banner ?? this.banner),
       error: clearError ? null : (error ?? this.error),
       isStarting: isStarting ?? this.isStarting,
@@ -93,7 +100,7 @@ final trackingControllerProvider =
 ///
 /// Point sampling, heartbeat (45s) and queue flush (30s) run only while a
 /// session is open. The queue and the open session id are persisted so an app
-/// kill never loses points — they flush on the next run.
+/// kill never loses points — they flush on the next run / reconnect.
 class TrackingController extends Notifier<TrackingState> {
   static const _kOpenSession = 'tracking.open_session';
   static const _kQueue = 'tracking.points_queue';
@@ -104,13 +111,23 @@ class TrackingController extends Notifier<TrackingState> {
   late final SharedPreferences _prefs;
 
   final List<TrackingPoint> _queue = <TrackingPoint>[];
+  final Battery _battery = Battery();
+  final DeviceInfoPlugin _deviceInfoPlugin = DeviceInfoPlugin();
+  final Connectivity _connectivity = Connectivity();
+
   StreamSubscription<Position>? _posSub;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   Timer? _heartbeatTimer;
   Timer? _flushTimer;
   Timer? _locationTimer;
   bool _flushInProgress = false;
   bool _locationOffSent = false;
-  bool _autoSyncStarted = false;
+  bool _isOnline = true;
+  bool _streamsRunning = false;
+
+  AndroidDeviceInfo? _androidInfo;
+  IosDeviceInfo? _iosInfo;
+  int? _lastBatteryPercent;
 
   @override
   TrackingState build() {
@@ -119,8 +136,12 @@ class TrackingController extends Notifier<TrackingState> {
 
     _restoreQueue();
     final saved = _restoreSession();
+    unawaited(_initConnectivity());
 
-    ref.onDispose(_cancelTimers);
+    ref.onDispose(() {
+      _connectivitySub?.cancel();
+      _cancelTimers();
+    });
 
     return TrackingState(
       openSession: saved,
@@ -132,10 +153,8 @@ class TrackingController extends Notifier<TrackingState> {
   // ───────────────────────── Public API ─────────────────────────
 
   /// Fetches the open session (if any) so an app reopen restores tracking
-  /// without creating a second session. Safe to call repeatedly.
+  /// without creating a second session. Safe to call repeatedly (refresh).
   Future<void> syncWithServer() async {
-    if (_autoSyncStarted) return;
-    _autoSyncStarted = true;
     try {
       final sessions = await _api.myHistory(status: 'open', limit: 5);
       final open = sessions.where((s) => s.isOpen).toList();
@@ -149,8 +168,9 @@ class TrackingController extends Notifier<TrackingState> {
           clearBanner: true,
         );
         _startStreams();
-      } else if (state.isTracking) {
-        // Our stored session was auto-closed server-side (midnight cron).
+        unawaited(_flushQueue(force: true));
+      } else if (state.isTracking || state.openSession != null) {
+        // Stored / local session was auto-closed server-side (midnight cron).
         await _clearSession();
         _cancelTimers();
         state = state.copyWith(
@@ -161,11 +181,16 @@ class TrackingController extends Notifier<TrackingState> {
       }
     } catch (e) {
       debugPrint('Tracking sync failed: $e');
+      // Offline reopen: keep local open session and resume GPS if we had one.
+      if (state.openSession?.isOpen == true && !state.isTracking) {
+        state = state.copyWith(isTracking: true);
+        _startStreams();
+      }
     }
     await refreshToday();
   }
 
-  /// Reloads today's KM + visit count.
+  /// Reloads today's KM + visit count (same composition as Visit Pro home KPIs).
   Future<void> refreshToday() async {
     final now = DateTime.now();
     final startOfDay = DateTime(now.year, now.month, now.day);
@@ -206,7 +231,7 @@ class TrackingController extends Notifier<TrackingState> {
         ),
       );
       if (pos.accuracy <= kTrackingMaxAccuracyMeters) {
-        firstPoint = _pointFromPosition(pos);
+        firstPoint = await _pointFromPosition(pos);
       }
     } catch (e) {
       debugPrint('First fix failed: $e');
@@ -214,7 +239,7 @@ class TrackingController extends Notifier<TrackingState> {
 
     try {
       final session = await _api.checkIn(
-        deviceInfo: _deviceInfo(),
+        deviceInfo: await _deviceInfo(),
         point: firstPoint,
       );
       await _persistSession(session);
@@ -293,25 +318,35 @@ class TrackingController extends Notifier<TrackingState> {
   }
 
   void _startStreams() {
+    if (_streamsRunning) {
+      // Already sampling — still ensure FGS is up after an app reopen.
+      unawaited(startTrackingService());
+      return;
+    }
+    _streamsRunning = true;
+
     _posSub?.cancel();
     _posSub = Geolocator.getPositionStream(
       locationSettings: _streamSettings(),
-    ).listen(_onPosition, onError: (Object e) => debugPrint('GPS error: $e'));
+    ).listen(
+      (pos) => unawaited(_onPosition(pos)),
+      onError: (Object e) => debugPrint('GPS error: $e'),
+    );
 
     // Keep the process alive in the background (Android foreground service).
     unawaited(startTrackingService());
 
     _heartbeatTimer ??= Timer.periodic(
       const Duration(seconds: 45),
-      (_) => _heartbeat(),
+      (_) => unawaited(_heartbeat()),
     );
     _flushTimer ??= Timer.periodic(
       const Duration(seconds: 30),
-      (_) => _flushQueue(),
+      (_) => unawaited(_flushQueue()),
     );
     _locationTimer ??= Timer.periodic(
       const Duration(seconds: 20),
-      (_) => _watchLocationService(),
+      (_) => unawaited(_watchLocationService()),
     );
   }
 
@@ -326,31 +361,37 @@ class TrackingController extends Notifier<TrackingState> {
     _locationTimer = null;
     _flushInProgress = false;
     _locationOffSent = false;
+    _streamsRunning = false;
     unawaited(stopTrackingService());
   }
 
-  TrackingPoint _pointFromPosition(Position pos) => TrackingPoint(
-    latitude: pos.latitude,
-    longitude: pos.longitude,
-    accuracy: pos.accuracy,
-    speed: pos.speed,
-    heading: pos.heading,
-    recordedAt: DateTime.now().toUtc().toIso8601String(),
-    isOffline: false,
-  );
+  Future<TrackingPoint> _pointFromPosition(Position pos) async {
+    final battery = await _readBattery();
+    return TrackingPoint(
+      latitude: pos.latitude,
+      longitude: pos.longitude,
+      accuracy: pos.accuracy,
+      speed: pos.speed,
+      heading: pos.heading,
+      recordedAt: DateTime.now().toUtc().toIso8601String(),
+      isOffline: !_isOnline,
+      batteryPercent: battery,
+    );
+  }
 
-  void _onPosition(Position pos) {
-    // Drop junk before it ever reaches the queue.
+  Future<void> _onPosition(Position pos) async {
+    // Drop junk before it ever reaches the queue (matches backend 80 m cut-off).
     if (pos.accuracy > kTrackingMaxAccuracyMeters) return;
 
-    _queue.add(_pointFromPosition(pos));
-    state = state.copyWith(lastPoint: _queue.last, queuedPoints: _queue.length);
-    _persistQueue();
+    final point = await _pointFromPosition(pos);
+    _queue.add(point);
+    state = state.copyWith(lastPoint: point, queuedPoints: _queue.length);
+    await _persistQueue();
   }
 
   Future<void> _heartbeat() async {
     try {
-      await _api.heartbeat(deviceInfo: _deviceInfo());
+      await _api.heartbeat(deviceInfo: await _deviceInfo());
     } on ApiException catch (e) {
       if (e.statusCode == 400) {
         await _handleSessionLost();
@@ -394,6 +435,7 @@ class TrackingController extends Notifier<TrackingState> {
   Future<void> _flushQueue({bool force = false}) async {
     if (_flushInProgress || _queue.isEmpty) return;
     if (!force && state.openSession == null) return;
+    if (!force && !_isOnline) return;
 
     _flushInProgress = true;
     try {
@@ -411,12 +453,60 @@ class TrackingController extends Notifier<TrackingState> {
       }
     } catch (e) {
       debugPrint('Point flush failed: $e');
+      _isOnline = false;
+      state = state.copyWith(isOnline: false);
+      await _markQueueOffline();
     } finally {
       _flushInProgress = false;
     }
   }
 
+  Future<void> _markQueueOffline() async {
+    var changed = false;
+    for (var i = 0; i < _queue.length; i++) {
+      if (!_queue[i].isOffline) {
+        _queue[i] = _queue[i].copyWith(isOffline: true);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await _persistQueue();
+      state = state.copyWith(queuedPoints: _queue.length);
+    }
+  }
+
   // ───────────────────────── Helpers ─────────────────────────
+
+  Future<void> _initConnectivity() async {
+    try {
+      final results = await _connectivity.checkConnectivity();
+      _applyConnectivity(results, flushIfReconnected: false);
+    } catch (e) {
+      debugPrint('Connectivity check failed: $e');
+    }
+
+    _connectivitySub?.cancel();
+    _connectivitySub = _connectivity.onConnectivityChanged.listen((results) {
+      _applyConnectivity(results, flushIfReconnected: true);
+    });
+  }
+
+  void _applyConnectivity(
+    List<ConnectivityResult> results, {
+    required bool flushIfReconnected,
+  }) {
+    final online = results.any((r) => r != ConnectivityResult.none);
+    final wasOffline = !_isOnline;
+    _isOnline = online;
+    state = state.copyWith(isOnline: online);
+
+    if (online && wasOffline && flushIfReconnected && state.isTracking) {
+      unawaited(_flushQueue(force: true));
+    }
+    if (!online) {
+      unawaited(_markQueueOffline());
+    }
+  }
 
   Future<bool> _ensureLocationReady() async {
     if (!await Geolocator.isLocationServiceEnabled()) {
@@ -438,22 +528,73 @@ class TrackingController extends Notifier<TrackingState> {
             ? 'Enable location permission from app settings to track.'
             : 'Location permission is required to track.',
       );
+      try {
+        await _api.locationOff(reason: 'permission_denied');
+      } catch (_) {}
       return false;
+    }
+
+    // Prefer Always so background sampling matches Visit Pro / doc 01.
+    if (permission == LocationPermission.whileInUse) {
+      final upgraded = await Geolocator.requestPermission();
+      if (upgraded == LocationPermission.denied ||
+          upgraded == LocationPermission.deniedForever) {
+        // Still usable in foreground; continue with while-in-use.
+      }
     }
 
     state = state.copyWith(locationEnabled: true, clearBanner: true);
     return true;
   }
 
-  DeviceInfoPayload _deviceInfo() => DeviceInfoPayload(
-    platform: Platform.isAndroid
-        ? 'android'
-        : Platform.isIOS
-        ? 'ios'
-        : Platform.operatingSystem,
-    osVersion: Platform.operatingSystemVersion,
-    appVersion: _appVersion,
-  );
+  Future<int?> _readBattery() async {
+    try {
+      final level = await _battery.batteryLevel;
+      _lastBatteryPercent = level;
+      return level;
+    } catch (_) {
+      return _lastBatteryPercent;
+    }
+  }
+
+  Future<DeviceInfoPayload> _deviceInfo() async {
+    final battery = await _readBattery();
+
+    if (Platform.isAndroid) {
+      _androidInfo ??= await _deviceInfoPlugin.androidInfo;
+      final info = _androidInfo!;
+      return DeviceInfoPayload(
+        platform: 'android',
+        manufacturer: info.manufacturer,
+        model: info.model,
+        osVersion: info.version.release,
+        appVersion: _appVersion,
+        deviceId: info.id,
+        batteryPercent: battery,
+      );
+    }
+
+    if (Platform.isIOS) {
+      _iosInfo ??= await _deviceInfoPlugin.iosInfo;
+      final info = _iosInfo!;
+      return DeviceInfoPayload(
+        platform: 'ios',
+        manufacturer: 'Apple',
+        model: info.utsname.machine,
+        osVersion: info.systemVersion,
+        appVersion: _appVersion,
+        deviceId: info.identifierForVendor,
+        batteryPercent: battery,
+      );
+    }
+
+    return DeviceInfoPayload(
+      platform: Platform.operatingSystem,
+      osVersion: Platform.operatingSystemVersion,
+      appVersion: _appVersion,
+      batteryPercent: battery,
+    );
+  }
 
   String _clean(Object e) => e.toString().replaceFirst('Exception: ', '');
 
@@ -470,7 +611,9 @@ class TrackingController extends Notifier<TrackingState> {
           ..addAll(
             decoded
                 .whereType<Map>()
-                .map((e) => TrackingPoint.fromJson(Map<String, dynamic>.from(e))),
+                .map(
+                  (e) => TrackingPoint.fromJson(Map<String, dynamic>.from(e)),
+                ),
           );
       }
     } catch (e) {
@@ -529,11 +672,13 @@ class MyTrackingSessionsNotifier extends AsyncNotifier<List<TrackingSession>> {
   }
 }
 
-/// Own session polyline — `GET /api/sales/tracking/sessions/:id/points`.
+/// Own session polyline — same as web admin (`route=road` when Valhalla is on).
 final sessionPointsProvider = FutureProvider.autoDispose
     .family<TrackingPointsResult, String>((ref, sessionId) {
       ref.watch(authProvider);
-      return ref.read(trackingApiProvider).sessionPoints(sessionId);
+      return ref
+          .read(trackingApiProvider)
+          .sessionPoints(sessionId, road: true);
     });
 
 /// Visits captured on a session — `GET .../sessions/:id/visits`.

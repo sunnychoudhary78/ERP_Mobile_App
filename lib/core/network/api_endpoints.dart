@@ -18,6 +18,7 @@ class ApiEndpoints {
   static const String salesClaimsMyPreview = 'sales/claims/my/preview'; // done
   static const String salesClaimsMySubmit = 'sales/claims/my/submit';
   static const String salesClaims = 'sales/claims';
+  static const String salesClaimsSettings = 'sales/claims/settings';
   static const String salesTrackingMyHistory = 'sales/tracking/my-history';
 
   static String salesClaimReview(String id) => 'sales/claims/$id/review';
@@ -42,6 +43,13 @@ class ApiEndpoints {
   /// Visits captured between a session's check-in and check-out.
   static String salesTrackingSessionVisits(String id) =>
       'sales/tracking/sessions/$id/visits';
+
+  /// Admin Excel reports (same IDs as web).
+  static String salesTrackingReport(String reportId) =>
+      'sales/tracking/reports/$reportId';
+
+  static String salesTrackingReportExport(String reportId) =>
+      'sales/tracking/reports/$reportId/export';
 
   // ───────── ATTENDANCE ─────────
   static const String attendance = 'attendance';

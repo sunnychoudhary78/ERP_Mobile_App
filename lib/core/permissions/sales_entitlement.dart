@@ -24,6 +24,29 @@ extension SalesEntitlement on AuthState {
 
   bool get canCrm =>
       entitlements.moduleSales && can(AppPermissions.salesCrmLeadsView);
+
+  /// Admin tracking dashboard KPIs (scoped open sessions / visits / claims / KM).
+  bool get canViewTrackingDashboard =>
+      entitlements.featureTracking &&
+      canAny(AppPermissions.trackingAdminDashboard);
+
+  bool get canViewTrackingReports =>
+      entitlements.featureTracking &&
+      can(AppPermissions.salesTrackingReportsView);
+
+  bool get canExportTrackingReports =>
+      can(AppPermissions.salesTrackingReportsManage);
+
+  bool get canViewClaimSettings =>
+      entitlements.featureTracking &&
+      can(AppPermissions.salesClaimSettingsView);
+
+  bool get canManageClaimSettings =>
+      can(AppPermissions.salesClaimSettingsManage);
+
+  bool get canTrackingAdmin =>
+      entitlements.featureTracking &&
+      canAny(AppPermissions.trackingAdminModule);
 }
 
 /// Const-friendly predicates so the tracking surfaces can be gated from
@@ -32,6 +55,10 @@ bool salesCanTrack(AuthState auth) => auth.canTrack;
 bool salesCanVisit(AuthState auth) => auth.canVisit;
 bool salesCanClaim(AuthState auth) => auth.canClaim;
 bool salesCanReviewClaims(AuthState auth) => auth.canReviewClaims;
+bool salesCanTrackingDashboard(AuthState auth) => auth.canViewTrackingDashboard;
+bool salesCanTrackingReports(AuthState auth) => auth.canViewTrackingReports;
+bool salesCanClaimSettings(AuthState auth) => auth.canViewClaimSettings;
+bool salesCanTrackingAdmin(AuthState auth) => auth.canTrackingAdmin;
 
 /// Whole Claims section gate (doc 04): hidden when the tracking feature is
 /// off. A manager may hold only `review` (not `view`), so accept either.
